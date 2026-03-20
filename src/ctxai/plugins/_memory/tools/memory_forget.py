@@ -1,7 +1,6 @@
-from ctxai.tools.memory_load import DEFAULT_THRESHOLD
-
 from ctxai.helpers.tool import Response, Tool
 from ctxai.plugins._memory.helpers.memory import Memory
+from ctxai.tools.memory_load import DEFAULT_THRESHOLD
 
 
 class MemoryForget(Tool):
