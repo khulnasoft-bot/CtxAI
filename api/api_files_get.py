@@ -3,6 +3,7 @@ import os
 from helpers.api import ApiHandler, Request, Response
 from helpers import files
 from helpers.print_style import PrintStyle
+from helpers.validation import validate_file_path
 import json
 
 
@@ -42,9 +43,22 @@ class ApiFilesGet(ApiHandler):
                     mimetype="application/json"
                 )
 
+            # Validate each path
+            validated_paths = []
+            for path in paths:
+                try:
+                    validated_path = validate_file_path(path)
+                    validated_paths.append(validated_path)
+                except ValueError as e:
+                    return Response(
+                        f'{{"error": "Invalid path \'{path}\': {str(e)}"}}',
+                        status=400,
+                        mimetype="application/json"
+                    )
+
             result = {}
 
-            for path in paths:
+            for path in validated_paths:
                 try:
                     # Convert internal paths to external paths
                     if path.startswith("/ctx0/tmp/uploads/"):

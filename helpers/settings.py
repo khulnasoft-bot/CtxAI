@@ -86,7 +86,10 @@ class Settings(TypedDict):
     websocket_server_restart_enabled: bool
     uvicorn_access_logs_enabled: bool
 
-    stt_model_size: str
+    max_history_size: int
+    log_level: str
+
+    redis_url: str
     stt_language: str
     stt_silence_threshold: float
     stt_silence_duration: int
@@ -512,6 +515,15 @@ def get_default_settings() -> Settings:
         uvicorn_access_logs_enabled=get_default_value(
             "uvicorn_access_logs_enabled", False
         ),
+
+        max_history_size=get_default_value("max_history_size", 100),
+
+        log_level=get_default_value("log_level", "INFO"),
+
+        redis_url=get_default_value("redis_url", "redis://localhost:6379"),
+
+        jwt_secret_key=get_default_value("jwt_secret_key", ""),
+
         stt_model_size=get_default_value("stt_model_size", "base"),
         stt_language=get_default_value("stt_language", "en"),
         stt_silence_threshold=get_default_value("stt_silence_threshold", 0.3),

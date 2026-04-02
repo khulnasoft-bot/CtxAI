@@ -326,6 +326,11 @@ class UserMessage:
     system_message: list[str] = field(default_factory=list)
     id: str = ""
 
+    def __post_init__(self):
+        """Sanitize the message after initialization."""
+        from helpers.validation import sanitize_message
+        self.message = sanitize_message(self.message)
+
 
 class LoopData:
     def __init__(self, **kwargs):
@@ -699,6 +704,7 @@ class Agent:
         # add to history
         msg = self.hist_add_message(False, content=content, id=message.id)  # type: ignore
         self.last_user_message = msg
+        self._prune_history_if_needed()
         return msg
 
     @extension.extensible
@@ -723,10 +729,16 @@ class Agent:
         extension.call_extensions_sync("hist_add_tool_result", self, data=data)
         return self.hist_add_message(False, content=data, id=msg_id)
 
-    def concat_messages(
-        self, messages
-    ):  # TODO add param for message range, topic, history
-        return self.history.output_text(human_label="user", ai_label="assistant")
+    def _prune_history_if_needed(self):
+        """Prune history if it exceeds max size."""
+        from helpers import settings
+        max_size = settings.get_settings()["max_history_size"]
+        if len(self.history.messages) > max_size:
+            # Keep the last max_size messages
+            self.history.messages = self.history.messages[-max_size:]
+            # Log pruning
+            from helpers import log
+            log.log_info(f"Pruned history to {max_size} messages")
 
     @extension.extensible
     def get_chat_model(self):

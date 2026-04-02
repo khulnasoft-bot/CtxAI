@@ -1,6 +1,72 @@
-from agent import AgentConfig
-from helpers import runtime, settings, defer, extension
-from helpers.print_style import PrintStyle
+import logging
+import json
+import sys
+from datetime import datetime
+from helpers import settings
+from helpers.logging_config import logger
+
+# Configure structured logging
+def setup_logging():
+    """Set up structured JSON logging for the application."""
+    log_level_str = settings.get_settings().get("log_level", "INFO")
+    log_level = getattr(logging, log_level_str.upper(), logging.INFO)
+
+    # Create formatter for JSON logs
+    class JSONFormatter(logging.Formatter):
+        def format(self, record):
+            log_entry = {
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "level": record.levelname,
+                "logger": record.name,
+                "message": record.getMessage(),
+                "module": record.module,
+                "function": record.funcName,
+                "line": record.lineno,
+            }
+
+            # Add extra fields if present
+            if hasattr(record, 'trace_id'):
+                log_entry['trace_id'] = record.trace_id
+            if hasattr(record, 'context_id'):
+                log_entry['context_id'] = record.context_id
+            if hasattr(record, 'agent_id'):
+                log_entry['agent_id'] = record.agent_id
+            if hasattr(record, 'tool_name'):
+                log_entry['tool_name'] = record.tool_name
+            if hasattr(record, 'duration_ms'):
+                log_entry['duration_ms'] = record.duration_ms
+
+            # Add exception info if present
+            if record.exc_info:
+                log_entry['exception'] = self.formatException(record.exc_info)
+
+            return json.dumps(log_entry)
+
+    # Configure root logger
+    root_logger = logging.getLogger()
+    root_logger.setLevel(log_level)
+
+    # Remove existing handlers
+    for handler in root_logger.handlers[:]:
+        root_logger.removeHandler(handler)
+
+    # Add console handler with JSON formatter
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setFormatter(JSONFormatter())
+    root_logger.addHandler(console_handler)
+
+    # Set specific loggers
+    logging.getLogger('litellm').setLevel(logging.WARNING)
+    logging.getLogger('httpx').setLevel(logging.WARNING)
+    logging.getLogger('urllib3').setLevel(logging.WARNING)
+
+    return root_logger
+
+# Set up logging on import (basic setup, will be reconfigured in initialize_agent)
+basic_logger = logging.getLogger()
+basic_logger.setLevel(logging.INFO)
+handler = logging.StreamHandler(sys.stdout)
+basic_logger.addHandler(handler)
 
 
 @extension.extensible
@@ -8,6 +74,9 @@ def initialize_agent(override_settings: dict | None = None):
     current_settings = settings.get_settings()
     if override_settings:
         current_settings = settings.merge_settings(current_settings, override_settings)
+
+    # Set up logging with current settings
+    setup_logging()
 
     # agent configuration - models are now resolved at call time via _model_config plugin
     config = AgentConfig(

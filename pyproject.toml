@@ -66,6 +66,7 @@ dependencies = [
   "fastapi>=0.110,<1.0",
   "flask[async]>=3.0,<4.0",
   "a2wsgi>=1.10,<2.0",
+  "Flask-JWT-Extended>=4.6,<5.0",
   "uvicorn>=0.38,<1.0",
   "uvloop>=0.21,<1.0; sys_platform != 'win32'",
   "python-socketio>=5.14,<6.0",
@@ -113,6 +114,12 @@ dependencies = [
   "imapclient>=3.0,<4.0",
   "boto3>=1.35,<2.0",
   "exchangelib>=5.4,<6.0",
+  "redis>=5.0,<6.0",
+  # --- Database ---
+  "sqlalchemy>=2.0,<3.0",
+  "psycopg2-binary>=2.9,<3.0",
+  "bcrypt>=4.0,<5.0",
+  "alembic>=1.14,<2.0",
   # --- DevOps / System ---
   "docker>=7.1,<8.0",
   "GitPython>=3.1,<4.0",
@@ -130,11 +137,13 @@ dependencies = [
   "inputimeout>=1.0",
   "ansio>=0.0.1",
   "crontab>=1.0",
+  "PyJWT>=2.8,<3.0",
   # --- Platform-specific ---
   "pywinpty>=3.0; sys_platform == 'win32'",
   "watchdog>=6.0.0",
   "scipy>=1.17.1",
   "scikit-learn>=1.8.0",
+  "numba>=0.60.0",
 ]
 
 # =========================

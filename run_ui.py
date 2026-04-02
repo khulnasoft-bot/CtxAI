@@ -4,6 +4,8 @@ import secrets
 import time
 import threading
 import asyncio
+import signal
+import sys
 
 import urllib.request
 import uvicorn
@@ -27,6 +29,7 @@ from uvicorn.middleware.wsgi import WSGIMiddleware
 from helpers.websocket_manager import WebSocketManager, set_shared_websocket_manager
 from helpers.websocket_namespace_discovery import discover_websocket_namespaces
 from flask import send_file
+from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity, create_access_token
 
 # disable logging
 import logging
@@ -47,6 +50,11 @@ if hasattr(time, "tzset"):
 # initialize the internal Flask server
 webapp = Flask("app", static_folder=get_abs_path("./webui"), static_url_path="/")
 webapp.secret_key = os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32)
+
+# Initialize JWT
+jwt_secret = settings_helper.get_settings().get("jwt_secret_key") or secrets.token_hex(32)
+jwt_manager = JWTManager(webapp)
+webapp.config['JWT_SECRET_KEY'] = jwt_secret
 
 UPLOAD_LIMIT_BYTES = 5 * 1024 * 1024 * 1024
 
@@ -97,8 +105,11 @@ async def login_handler():
         password = dotenv.get_dotenv_value("AUTH_PASSWORD")
 
         if request.form["username"] == user and request.form["password"] == password:
-            session["authentication"] = login.get_credentials_hash()
-            return redirect(url_for("serve_index"))
+            # Create JWT token instead of session
+            from helpers.auth import auth_manager
+            token = auth_manager.create_token(user, roles=["admin", "user"])
+            # Return token in response - frontend should store it
+            return jsonify({"access_token": token, "token_type": "Bearer"})
         else:
             await asyncio.sleep(1)
             error = "Invalid Credentials. Please try again."
@@ -110,7 +121,8 @@ async def login_handler():
 @webapp.route("/logout")
 @extension.extensible
 async def logout_handler():
-    session.pop("authentication", None)
+    # For JWT, logout is handled client-side by removing the token
+    # Just redirect to login page
     return redirect(url_for("login_handler"))
 
 
@@ -352,11 +364,16 @@ def run():
     # migrate data before anything else
     initialize.initialize_migration()
 
-    # # Suppress only request logs but keep the startup messages
-    # from werkzeug.serving import WSGIRequestHandler
-    # from werkzeug.serving import make_server
-    # from werkzeug.middleware.dispatcher import DispatcherMiddleware
-    # from a2wsgi import ASGIMiddleware
+    # Set up graceful shutdown
+    def signal_handler(signum, frame):
+        PrintStyle().print(f"Received signal {signum}, shutting down gracefully...")
+        if 'server' in locals():
+            server.should_exit = True
+        else:
+            sys.exit(0)
+
+    signal.signal(signal.SIGTERM, signal_handler)
+    signal.signal(signal.SIGINT, signal_handler)
 
     PrintStyle().print("Starting server...")
 
@@ -367,6 +384,13 @@ def run():
     # Get configuration from environment
     port = runtime.get_web_ui_port()
     host = runtime.get_arg("host") or dotenv.get_dotenv_value("WEB_UI_HOST") or "localhost"
+
+    # Add authentication routes
+    @webapp.route('/api/auth/login', methods=['POST'])
+    def login():
+        from api.auth import AuthLogin
+        handler = AuthLogin(webapp, lock)
+        return handler.handle_request(request)
 
     register_api_route(webapp, lock)
 

@@ -24,6 +24,55 @@ from helpers import settings, dirty_json
 from helpers.dotenv import load_dotenv
 from helpers.providers import ModelType as ProviderModelType, get_provider_config
 from helpers.rate_limiter import RateLimiter
+from helpers.redis_rate_limiter import redis_rate_limiter
+
+
+class DistributedRateLimiter:
+    """Rate limiter that uses Redis when available, falls back to in-memory."""
+
+    def __init__(self, provider: str, name: str, requests: int, input_tokens: int, output_tokens: int):
+        self.provider = provider
+        self.name = name
+        self.requests_limit = requests
+        self.input_limit = input_tokens
+        self.output_limit = output_tokens
+
+        # Fallback in-memory limiter
+        self.fallback_limiter = RateLimiter(seconds=60)
+        self.fallback_limiter.limits["requests"] = requests or 0
+        self.fallback_limiter.limits["input"] = input_tokens or 0
+        self.fallback_limiter.limits["output"] = output_tokens or 0
+
+    def add(self, **kwargs: int):
+        """Record usage (for fallback only, Redis tracks separately)."""
+        self.fallback_limiter.add(**kwargs)
+
+    async def wait(self, callback=None):
+        """Wait for rate limits."""
+        if redis_rate_limiter.redis:
+            # Use Redis-based limiting
+            key_prefix = f"{self.provider}:{self.name}"
+
+            # Check and wait for requests limit
+            if self.requests_limit > 0:
+                await redis_rate_limiter.wait_for_limit(
+                    f"{key_prefix}:requests", self.requests_limit, 60, callback
+                )
+
+            # Check and wait for input tokens limit
+            if self.input_limit > 0:
+                await redis_rate_limiter.wait_for_limit(
+                    f"{key_prefix}:input", self.input_limit, 60, callback
+                )
+
+            # Check and wait for output tokens limit
+            if self.output_limit > 0:
+                await redis_rate_limiter.wait_for_limit(
+                    f"{key_prefix}:output", self.output_limit, 60, callback
+                )
+        else:
+            # Fallback to in-memory
+            await self.fallback_limiter.wait(callback)
 from helpers.tokens import approximate_tokens
 from helpers import dirty_json
 from helpers.extension import extensible  # extensible: allows plugins to intercept get_api_key()
@@ -218,12 +267,15 @@ def get_api_key(service: str) -> str:
 
 def get_rate_limiter(
     provider: str, name: str, requests: int, input: int, output: int
-) -> RateLimiter:
+) -> DistributedRateLimiter:
     key = f"{provider}\\{name}"
-    rate_limiters[key] = limiter = rate_limiters.get(key, RateLimiter(seconds=60))
-    limiter.limits["requests"] = requests or 0
-    limiter.limits["input"] = input or 0
-    limiter.limits["output"] = output or 0
+    rate_limiters[key] = limiter = rate_limiters.get(
+        key, DistributedRateLimiter(provider, name, requests, input, output)
+    )
+    # Update limits in case they changed
+    limiter.requests_limit = requests or 0
+    limiter.input_limit = input or 0
+    limiter.output_limit = output or 0
     return limiter
 
 

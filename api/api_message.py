@@ -8,6 +8,7 @@ from helpers import files, projects
 from helpers.print_style import PrintStyle
 from helpers.projects import activate_project
 from helpers.security import safe_filename
+from helpers.validation import validate_message_input
 from initialize import initialize_agent
 import threading
 
@@ -30,24 +31,28 @@ class ApiMessage(ApiHandler):
         return True  # Require API key
 
     async def process(self, input: dict, request: Request) -> dict | Response:
-        # Extract parameters
-        context_id = input.get("context_id", "")
-        message = input.get("message", "")
-        attachments = input.get("attachments", [])
-        lifetime_hours = input.get("lifetime_hours", 24)  # Default 24 hours
-        project_name = input.get("project_name", None)
-        agent_profile = input.get("agent_profile", None)
+        # Validate input
+        try:
+            validated_input = validate_message_input(input)
+        except ValueError as e:
+            return Response(
+                f'{{"error": "{str(e)}"}}',
+                status=400,
+                mimetype="application/json",
+            )
+
+        # Extract validated parameters
+        context_id = validated_input.context_id
+        message = validated_input.message
+        attachments = validated_input.attachments or []
+        lifetime_hours = validated_input.lifetime_hours
+        project_name = validated_input.project_name
+        agent_profile = validated_input.agent_profile
 
         # Set an agent if profile provided
         override_settings = {}
         if agent_profile:
             override_settings["agent_profile"] = agent_profile
-
-        if not message:
-            return Response(
-                '{"error": "Message is required"}',
-                status=400,
-                mimetype="application/json",
             )
 
         # Handle attachments (base64 encoded)

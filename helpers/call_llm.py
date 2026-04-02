@@ -1,4 +1,8 @@
 from typing import Callable, TypedDict
+import asyncio
+import time
+from helpers.logging_config import logger
+
 from langchain.prompts import (
     ChatPromptTemplate,
     FewShotChatMessagePromptTemplate,
@@ -15,14 +19,54 @@ class Example(TypedDict):
     input: str
     output: str
 
-async def call_llm(
+async def _call_llm_with_retry(
+    system: str,
+    model: BaseChatModel | BaseLLM,
+    message: str,
+    examples: list[Example] = [],
+    callback: Callable[[str], None] | None = None,
+    max_retries: int = 3,
+    base_delay: float = 1.0,
+    max_delay: float = 30.0
+):
+    """Call LLM with exponential backoff retry."""
+    last_exception = None
+
+    for attempt in range(max_retries + 1):
+        try:
+            start_time = time.time()
+            response = await _call_llm_once(system, model, message, examples, callback)
+            duration_ms = (time.time() - start_time) * 1000
+
+            logger.info(f"LLM call successful on attempt {attempt + 1}",
+                       duration_ms=duration_ms, model=str(model))
+            return response
+
+        except Exception as e:
+            last_exception = e
+            duration_ms = (time.time() - start_time) * 1000 if 'start_time' in locals() else 0
+
+            logger.warning(f"LLM call failed on attempt {attempt + 1}: {str(e)}",
+                          duration_ms=duration_ms, model=str(model), exc_info=e)
+
+            if attempt < max_retries:
+                delay = min(base_delay * (2 ** attempt), max_delay)
+                logger.info(f"Retrying LLM call in {delay}s")
+                await asyncio.sleep(delay)
+            else:
+                logger.error(f"LLM call failed after {max_retries + 1} attempts")
+                break
+
+    raise last_exception
+
+async def _call_llm_once(
     system: str,
     model: BaseChatModel | BaseLLM,
     message: str,
     examples: list[Example] = [],
     callback: Callable[[str], None] | None = None
 ):
-
+    """Single LLM call attempt."""
     example_prompt = ChatPromptTemplate.from_messages(
         [
             HumanMessage(content="{input}"),
@@ -37,7 +81,6 @@ async def call_llm(
     )
 
     few_shot_prompt.format()
-
 
     final_prompt = ChatPromptTemplate.from_messages(
         [

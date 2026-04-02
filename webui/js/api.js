@@ -77,6 +77,12 @@ export async function fetchApi(url, request) {
     // add the CSRF token to the headers
     finalRequest.headers["X-CSRF-Token"] = token;
 
+    // add JWT token if available
+    const jwtToken = localStorage.getItem('jwt_token');
+    if (jwtToken) {
+      finalRequest.headers["Authorization"] = `Bearer ${jwtToken}`;
+    }
+
     // perform the fetch with the updated request
     const apiUrl = _normalizeApiUrl(url);
 
@@ -135,8 +141,8 @@ export function getRuntimeId() {
   if (runtimeIdCache) return runtimeIdCache;
   const injected =
     globalThis.runtimeInfo &&
-    typeof globalThis.runtimeInfo.id === "string" &&
-    globalThis.runtimeInfo.id.length > 0
+      typeof globalThis.runtimeInfo.id === "string" &&
+      globalThis.runtimeInfo.id.length > 0
       ? globalThis.runtimeInfo.id
       : null;
   return injected;
@@ -211,8 +217,8 @@ export async function getCsrfToken() {
       }
       const injectedRuntimeId =
         globalThis.runtimeInfo &&
-        typeof globalThis.runtimeInfo.id === "string" &&
-        globalThis.runtimeInfo.id.length > 0
+          typeof globalThis.runtimeInfo.id === "string" &&
+          globalThis.runtimeInfo.id.length > 0
           ? globalThis.runtimeInfo.id
           : null;
       const cookieRuntimeId = runtimeId || injectedRuntimeId;

@@ -1,5 +1,7 @@
 from helpers.api import ApiHandler, Request, Response
-from helpers import errors, git
+from helpers import errors, git, settings
+import time
+from agent import AgentContext
 
 class HealthCheck(ApiHandler):
 
@@ -16,11 +18,35 @@ class HealthCheck(ApiHandler):
         return ["GET", "POST"]
 
     async def process(self, input: dict, request: Request) -> dict | Response:
-        gitinfo = None
-        error = None
         try:
-            gitinfo = git.get_git_info()
-        except Exception as e:
-            error = errors.error_text(e)
+            # Basic health info
+            health_data = {
+                "status": "healthy",
+                "timestamp": int(time.time()),
+                "version": settings.get_settings().get("version", "unknown"),
+                "active_contexts": len(AgentContext.all()),
+            }
 
-        return {"gitinfo": gitinfo, "error": error}
+            # Git info
+            try:
+                gitinfo = git.get_git_info()
+                health_data["git"] = gitinfo
+            except Exception as e:
+                health_data["git_error"] = errors.error_text(e)
+
+            # Check if we can access settings (basic functionality test)
+            try:
+                current_settings = settings.get_settings()
+                health_data["settings_loaded"] = True
+            except Exception as e:
+                health_data["status"] = "unhealthy"
+                health_data["settings_error"] = errors.error_text(e)
+
+            return health_data
+
+        except Exception as e:
+            return Response(
+                f'{{"status": "unhealthy", "error": "{errors.error_text(e)}"}}',
+                status=503,
+                mimetype="application/json"
+            )

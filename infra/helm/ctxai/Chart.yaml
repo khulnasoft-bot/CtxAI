@@ -1,0 +1,16 @@
+apiVersion: v2
+name: ctxai
+description: CtxAI AI Agent Platform
+type: application
+version: 0.1.0
+appVersion: "latest"
+keywords:
+  - ai
+  - agent
+  - llm
+home: https://github.com/ospo-bd/CtxAI
+sources:
+  - https://github.com/ospo-bd/CtxAI
+maintainers:
+  - name: CtxAI Team
+    email: info@khulnasoft.com

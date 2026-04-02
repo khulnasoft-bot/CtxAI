@@ -6,17 +6,8 @@ import threading
 from functools import wraps
 from pathlib import Path
 from typing import Union, TypedDict, Dict, Any
-from flask import (
-    Request,
-    Response,
-    jsonify,
-    Flask,
-    session,
-    request,
-    send_file,
-    redirect,
-    url_for,
-)
+from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
+from helpers.auth import auth_manager
 from werkzeug.wrappers.response import Response as BaseResponse
 from agent import AgentContext
 from initialize import initialize_agent
@@ -64,6 +55,26 @@ class ApiHandler:
 
     async def handle_request(self, request: Request) -> Response:
         try:
+            # Check authentication requirements
+            if self.requires_auth():
+                try:
+                    verify_jwt_in_request()
+                    user_identity = get_jwt_identity()
+                    # Get full user info from token
+                    auth_header = request.headers.get('Authorization', '')
+                    if auth_header.startswith('Bearer '):
+                        token = auth_header[7:]
+                        user_info = auth_manager.get_user_from_token(token)
+                        if user_info:
+                            # Attach user to request for handlers
+                            request.user = user_info
+                except Exception as e:
+                    return Response(
+                        '{"error": "Authentication required"}',
+                        status=401,
+                        mimetype="application/json"
+                    )
+
             # input data from request based on type
             input_data: Input = {}
             if request.is_json:
@@ -188,14 +199,14 @@ def requires_loopback(f):
 def requires_auth(f):
     @wraps(f)
     async def decorated(*args, **kwargs):
-        from helpers import login
-
-        user_pass_hash = login.get_credentials_hash()
-        if not user_pass_hash:
+        # Check if JWT authentication is required
+        try:
+            verify_jwt_in_request()
+            # JWT is valid, proceed
             return await f(*args, **kwargs)
-        if session.get("authentication") != user_pass_hash:
+        except Exception as e:
+            # JWT verification failed, redirect to login
             return redirect(url_for("login_handler"))
-        return await f(*args, **kwargs)
 
     return decorated
 
